@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from datetime import timedelta
-from typing import Any
+from typing import Any, override
 
 import voluptuous as vol
 from homeassistant.config_entries import (
@@ -13,7 +13,7 @@ from homeassistant.config_entries import (
     ConfigEntryBaseFlow,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithConfigEntry,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import (
     CONF_ENTITY_ID,
@@ -114,14 +114,16 @@ class IlluminanceConfigFlow(ConfigFlow, IlluminanceFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
+    @override
     def async_get_options_flow(config_entry: ConfigEntry) -> IlluminanceOptionsFlow:
         """Get the options flow for this handler."""
-        flow = IlluminanceOptionsFlow(config_entry)
+        flow = IlluminanceOptionsFlow()
         flow.init_step = "options"
         return flow
 
     @classmethod
     @callback
+    @override
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
         """Return options flow support for this handler."""
         if config_entry.source == SOURCE_IMPORT:
@@ -129,6 +131,7 @@ class IlluminanceConfigFlow(ConfigFlow, IlluminanceFlow, domain=DOMAIN):
         return True
 
     @property
+    @override
     def options(self) -> dict[str, Any]:
         """Return mutable copy of options."""
         return self._options
@@ -142,11 +145,17 @@ class IlluminanceConfigFlow(ConfigFlow, IlluminanceFlow, domain=DOMAIN):
         else:
             data[CONF_SCAN_INTERVAL] = float(data[CONF_SCAN_INTERVAL])
         if existing_entry := await self.async_set_unique_id(data.pop(CONF_UNIQUE_ID)):
-            self.hass.config_entries.async_update_entry(existing_entry, title=title, options=data)
-            return self.async_abort(reason="already_configured")
+            return self.async_update_reload_and_abort(
+                existing_entry,
+                title=title,
+                options=data,
+                reason="already_configured",
+                reload_even_if_entry_is_unchanged=False,
+            )
 
         return self.async_create_entry(title=title, data={}, options=data)
 
+    @override
     async def async_step_user(self, _: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Start user config flow."""
         return await self.async_step_name()
@@ -160,14 +169,26 @@ class IlluminanceConfigFlow(ConfigFlow, IlluminanceFlow, domain=DOMAIN):
         schema = {vol.Required(CONF_NAME, default=self._name): TextSelector()}
         return self.async_show_form(step_id="name", data_schema=vol.Schema(schema), last_step=False)
 
+    @override
     async def async_step_done(self, _: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Finish the flow."""
         return self.async_create_entry(title=self._name, data={}, options=self.options)
 
 
-class IlluminanceOptionsFlow(OptionsFlowWithConfigEntry, IlluminanceFlow):
+class IlluminanceOptionsFlow(OptionsFlowWithReload, IlluminanceFlow):
     """Illuminance integration options flow."""
 
+    _options: dict[str, Any] | None = None
+
+    @property
+    @override
+    def options(self) -> dict[str, Any]:
+        """Return mutable copy of options."""
+        if self._options is None:
+            self._options = dict(self.config_entry.options)
+        return self._options
+
+    @override
     async def async_step_done(self, _: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Finish the flow."""
         return self.async_create_entry(title="", data=self.options or {})

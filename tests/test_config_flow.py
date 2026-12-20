@@ -15,7 +15,6 @@ from homeassistant.const import (
 
 from custom_components.ha_illuminance.config_flow import (
     IlluminanceConfigFlow,
-    IlluminanceOptionsFlow,
 )
 from custom_components.ha_illuminance.const import (
     CONF_FALLBACK,
@@ -91,6 +90,40 @@ async def test_import_flow_with_float():
     assert result["options"][CONF_SCAN_INTERVAL] == 5.0
 
 
+@pytest.mark.asyncio
+async def test_import_flow_updates_existing_entry():
+    """Test importing configuration updates and reloads existing entry."""
+    existing = ConfigEntry(
+        entry_id="existing_1",
+        title="Old Name",
+        unique_id="unique_existing",
+        options={CONF_MODE: "normal", CONF_SCAN_INTERVAL: 5.0},
+    )
+    flow = IlluminanceConfigFlow()
+    flow.hass = MagicMock()
+    flow.async_set_unique_id = AsyncMock(return_value=existing)
+    flow.async_update_reload_and_abort = MagicMock(
+        return_value={"type": "abort", "reason": "already_configured"}
+    )
+
+    data = {
+        CONF_NAME: "New Name",
+        CONF_UNIQUE_ID: "unique_existing",
+        CONF_MODE: "simple",
+        CONF_SCAN_INTERVAL: 10.0,
+    }
+    result = await flow.async_step_import(data)
+    assert result["type"] == "abort"
+    assert result["reason"] == "already_configured"
+    flow.async_update_reload_and_abort.assert_called_once_with(
+        existing,
+        title="New Name",
+        options={CONF_MODE: "simple", CONF_SCAN_INTERVAL: 10.0},
+        reason="already_configured",
+        reload_even_if_entry_is_unchanged=False,
+    )
+
+
 def test_supports_options_flow():
     """Test options flow support check."""
     entry_user = ConfigEntry(source="user")
@@ -102,15 +135,18 @@ def test_supports_options_flow():
 
 @pytest.mark.asyncio
 async def test_options_flow():
-    """Test options flow updates."""
+    """Test options flow updates without mutating entry options directly."""
     entry = ConfigEntry(
         options={
             CONF_MODE: "normal",
             CONF_SCAN_INTERVAL: 5.0,
         }
     )
-    flow = IlluminanceOptionsFlow(entry)
+    flow = IlluminanceConfigFlow.async_get_options_flow(entry)
+    assert flow.init_step == "options"
     flow.hass = MagicMock()
+    flow.handler = entry.entry_id
+    flow.hass.config_entries.async_get_known_entry = MagicMock(return_value=entry)
 
     result = await flow.async_step_options()
     assert result["type"] == "form"
@@ -119,3 +155,4 @@ async def test_options_flow():
     result = await flow.async_step_options({CONF_MODE: "simple", CONF_SCAN_INTERVAL: 10.0})
     assert result["type"] == "create_entry"
     assert result["data"][CONF_MODE] == "simple"
+    assert entry.options[CONF_MODE] == "normal"
