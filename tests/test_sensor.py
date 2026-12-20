@@ -1,10 +1,19 @@
 """Test sensor calculations and mappings for ha_illuminance."""
 
 import math
+from datetime import datetime, timezone
+
+import pytest
+from astral import Observer
+from homeassistant.core import HomeAssistant
 
 from custom_components.ha_illuminance.sensor import (
     MAPPING,
+    OBSERVER,
+    AbortUpdate,
     EntityStatus,
+    IlluminanceSensor,
+    IlluminanceSensorEntityDescription,
     Mode,
     _illumiance,
 )
@@ -53,3 +62,42 @@ def test_entity_status_enum():
     """Test EntityStatus enum states."""
     assert EntityStatus.OK_CONDITION != EntityStatus.OK_CLOUD
     assert EntityStatus.NO_ATTRIBUTION != EntityStatus.NOT_SEEN
+
+
+@pytest.mark.asyncio
+async def test_calculate_illuminance_with_astral_observer():
+    """Test normal and simple mode calculations using astral.Observer."""
+    hass = HomeAssistant()
+    hass.data[OBSERVER] = Observer(51.5, -0.1, 25)
+
+    # Normal mode at summer midday UTC in London -> positive illuminance
+    normal_sensor = IlluminanceSensor(
+        IlluminanceSensorEntityDescription(
+            key="ha_illuminance",
+            name="Test Normal",
+            mode=Mode.normal,
+            fallback=1.0,
+        )
+    )
+    normal_sensor.hass = hass
+    midday = datetime(2026, 6, 21, 12, 0, tzinfo=timezone.utc)
+    normal_value = normal_sensor._calculate_illuminance(midday)
+    assert normal_value > 10000
+
+    # Simple mode at midnight UTC in London -> raises AbortUpdate and sets 10
+    simple_sensor = IlluminanceSensor(
+        IlluminanceSensorEntityDescription(
+            key="ha_illuminance",
+            name="Test Simple",
+            mode=Mode.simple,
+            fallback=1.0,
+        )
+    )
+    simple_sensor.hass = hass
+    midnight = datetime(2026, 6, 21, 0, 0, tzinfo=timezone.utc)
+    with pytest.raises(AbortUpdate):
+        simple_sensor._calculate_illuminance(midnight)
+    assert simple_sensor._attr_native_value == 10
+
+    # Simple mode at summer midday UTC -> full 10000 lx
+    assert simple_sensor._calculate_illuminance(midday) == 10000

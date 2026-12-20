@@ -18,9 +18,11 @@ def test_manifest_contents():
     assert data["name"] == "Illuminance"
     assert data["config_flow"] is True
     assert "@4lexjm" in data["codeowners"]
+    assert data["categories"] == ["weather_alerts.forecasts"]
+    assert data["documentation"].endswith("/blob/main/README.md")
     assert "4lexjm/ha-illuminance" in data["documentation"]
     assert "4lexjm/ha-illuminance" in data["issue_tracker"]
-    assert data["version"] == "6.0.0"
+    assert data["version"] == "6.1.0"
     assert data["iot_class"] == "calculated"
 
 
@@ -33,7 +35,7 @@ def test_hacs_json():
         data = json.load(f)
 
     assert data["name"] == "Illuminance"
-    assert "homeassistant" in data
+    assert data["homeassistant"] == "2026.7.0"
 
 
 def test_strings_and_translations():

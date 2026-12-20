@@ -1,4 +1,5 @@
 astral
+propcache
 pytest
 pytest-asyncio
 ruff

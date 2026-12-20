@@ -11,7 +11,7 @@ from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock
 
-from astral.location import Location
+from astral import Observer
 
 
 def _setup_homeassistant_mock():
@@ -169,14 +169,30 @@ def _setup_homeassistant_mock():
         def async_abort(self, reason):
             return {"type": "abort", "reason": reason}
 
-    class OptionsFlowWithConfigEntry:
-        def __init__(self, config_entry):
-            self.config_entry = config_entry
-            self._options = dict(config_entry.options) if config_entry else {}
+        def async_update_reload_and_abort(
+            self,
+            entry,
+            *,
+            title=None,
+            data=None,
+            options=None,
+            reason="already_configured",
+            reload_even_if_entry_is_unchanged=True,
+        ):
+            if title is not None:
+                entry.title = title
+            if data is not None:
+                entry.data = data
+            if options is not None:
+                entry.options = options
+            return {"type": "abort", "reason": reason}
+
+    class OptionsFlow:
+        handler: str
 
         @property
-        def options(self):
-            return self._options
+        def config_entry(self):
+            return self.hass.config_entries.async_get_known_entry(self.handler)
 
         def add_suggested_values_to_schema(self, schema, suggested_values):
             return schema
@@ -187,6 +203,9 @@ def _setup_homeassistant_mock():
         def async_create_entry(self, title="", data=None):
             return {"type": "create_entry", "data": data}
 
+    class OptionsFlowWithReload(OptionsFlow):
+        automatic_reload = True
+
     ConfigFlowResult = dict[str, Any]
 
     ha_config_entries.SOURCE_IMPORT = "import"
@@ -194,7 +213,8 @@ def _setup_homeassistant_mock():
     ha_config_entries.ConfigEntryBaseFlow = ConfigEntryBaseFlow
     ha_config_entries.ConfigFlow = ConfigFlow
     ha_config_entries.ConfigFlowResult = ConfigFlowResult
-    ha_config_entries.OptionsFlowWithConfigEntry = OptionsFlowWithConfigEntry
+    ha_config_entries.OptionsFlow = OptionsFlow
+    ha_config_entries.OptionsFlowWithReload = OptionsFlowWithReload
 
     # config_validation
     def string(val):
@@ -266,14 +286,10 @@ def _setup_homeassistant_mock():
     ha_helpers_service.async_register_admin_service = async_register_admin_service
 
     # sun
-    def get_astral_location(hass):
-        from astral.location import LocationInfo
+    def get_astral_observer(hass):
+        return Observer(51.5, -0.1, 25)
 
-        info = LocationInfo("London", "England", "Europe/London", 51.5, -0.1)
-        loc = Location(info)
-        return loc, 25
-
-    ha_helpers_sun.get_astral_location = get_astral_location
+    ha_helpers_sun.get_astral_observer = get_astral_observer
 
     # typing
     ha_helpers_typing.ConfigType = dict
@@ -337,6 +353,10 @@ def _setup_homeassistant_mock():
             self.hass = None
             self.entity_description = None
             self._attr_native_value = None
+
+        @property
+        def name(self):
+            return self.entity_description.name if self.entity_description else None
 
         @property
         def native_value(self):

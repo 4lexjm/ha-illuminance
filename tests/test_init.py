@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import homeassistant.helpers.device_registry as dr
 import pytest
+from astral import Observer
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
@@ -13,6 +14,7 @@ from custom_components.ha_illuminance import (
     async_unload_entry,
 )
 from custom_components.ha_illuminance.const import DOMAIN, OLD_DOMAIN
+from custom_components.ha_illuminance.sensor import OBSERVER
 
 
 @pytest.mark.asyncio
@@ -29,6 +31,8 @@ async def test_async_setup_clean_and_legacy_devices():
 
     result = await async_setup(hass, {})
     assert result is True
+    assert OBSERVER in hass.data
+    assert isinstance(hass.data[OBSERVER], Observer)
 
     # Legacy devices should be removed
     assert (OLD_DOMAIN, OLD_DOMAIN) not in dev_reg.devices
@@ -71,9 +75,11 @@ async def test_setup_and_unload_entry():
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
 
     entry = ConfigEntry()
+    entry.add_update_listener = MagicMock()
 
     assert await async_setup_entry(hass, entry) is True
     assert hass.config_entries.async_forward_entry_setups.called
+    assert not entry.add_update_listener.called
 
     assert await async_unload_entry(hass, entry) is True
     assert hass.config_entries.async_unload_platforms.called
