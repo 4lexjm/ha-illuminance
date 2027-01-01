@@ -1,5 +1,7 @@
 # Illuminance Sensor
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/4lexjm/ha-illuminance/badge)](https://scorecard.dev/viewer/?uri=github.com/4lexjm/ha-illuminance)
+
 Creates a `sensor` entity that estimates outdoor illuminance based on either sun elevation or time of day.
 In either case, the value can be further adjusted based on current weather conditions or cloud coverage obtained from another, existing entity.
 
